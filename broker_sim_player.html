@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Broker replay</title>
+<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+<style>
+:root{--bg:#131722;--panel:#1e222d;--panel2:#262b38;--line:#2a2e39;--text:#d1d4dc;--dim:#787b86;--up:#26a69a;--down:#ef5350;--blue:#2962ff;--amber:#ffb74d;--purple:#ab47bc}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:13px/1.4 -apple-system,"Segoe UI",Roboto,sans-serif;color-scheme:dark}
+#app{display:flex;flex-direction:column;height:100vh;min-height:620px;border:1px solid var(--line)}
+button,select,input{font:inherit;color:var(--text)}
+button{background:transparent;border:1px solid transparent;border-radius:6px;padding:5px 9px;cursor:pointer}
+button:hover{background:var(--panel2)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--blue);outline-offset:-1px}
+select{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px 6px}
+.top{display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px 8px;border-bottom:1px solid var(--line);background:var(--panel)}
+.sep{width:1px;height:22px;background:var(--line);margin:0 4px}
+.ctl{min-width:34px;font-size:15px;line-height:1}
+#play{background:var(--blue);color:#fff;min-width:78px;font-weight:600;font-size:13px}
+#play:hover{filter:brightness(1.12);background:var(--blue)}
+#date{font-weight:700;font-size:15px;min-width:150px;text-align:center;font-variant-numeric:tabular-nums}
+label.chk{display:inline-flex;gap:5px;align-items:center;color:var(--dim);cursor:pointer}
+.scrubrow{display:flex;gap:10px;align-items:center;padding:4px 10px;border-bottom:1px solid var(--line);background:var(--panel)}
+#scrub{flex:1;accent-color:var(--blue)}
+.scrubrow span{color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
+.chips{display:flex;gap:2px;flex-wrap:wrap;padding:4px 8px;border-bottom:1px solid var(--line);max-height:62px;overflow:auto}
+.chips button{color:var(--dim);padding:3px 8px}
+.chips button[aria-pressed="true"]{background:var(--panel2);color:#fff;font-weight:600}
+.chips i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;background:transparent;border:1px solid var(--line)}
+.chips button.held i{background:var(--up);border-color:var(--up)}
+.chips button.queued i{background:var(--amber);border-color:var(--amber)}
+.mid{flex:1 1 auto;display:flex;min-height:300px}
+.chartwrap{position:relative;flex:1;min-width:0}
+#chart{position:absolute;inset:0}
+.legend{position:absolute;left:10px;right:74px;top:6px;z-index:3;pointer-events:none;font-size:12.5px;text-shadow:0 0 4px var(--bg)}
+.legend b{font-size:14px}
+.legend span{margin-right:10px;color:var(--dim)}
+.legend em{font-style:normal;color:var(--text);font-variant-numeric:tabular-nums}
+.toast{position:absolute;left:50%;bottom:36px;transform:translateX(-50%);z-index:4;background:var(--panel2);border:1px solid var(--line);border-left:4px solid var(--blue);border-radius:6px;padding:7px 12px;max-width:86%;display:none;box-shadow:0 6px 18px rgba(0,0,0,.45)}
+aside{width:292px;flex:none;border-left:1px solid var(--line);background:var(--panel);overflow:auto;padding:5px 10px;line-height:1.35}
+aside h3{margin:0;font-size:12px;color:var(--dim);font-weight:600}
+.big{font-size:22px;line-height:1.25;font-weight:700;font-variant-numeric:tabular-nums}
+.delta{font-size:12.5px;font-variant-numeric:tabular-nums}
+.badge{display:inline-block;margin:3px 0;padding:1px 9px;border-radius:99px;font-size:12px;font-weight:600;border:1px solid currentColor}
+.kv{display:flex;justify-content:space-between;gap:8px;padding:1px 0;border-bottom:1px solid var(--line)}
+.kv span{color:var(--dim)}
+.kv b{font-weight:600;font-variant-numeric:tabular-nums}
+.meter{height:6px;border-radius:4px;background:var(--panel2);overflow:hidden;margin:2px 0 4px}
+.meter div{height:100%;width:0;background:var(--blue)}
+.meterlabel{display:flex;justify-content:space-between;color:var(--dim);font-size:12px;margin-top:3px}
+.pos{color:var(--up)}.neg{color:var(--down)}
+.bottom{height:250px;flex:none;border-top:1px solid var(--line);display:flex;flex-direction:column;background:var(--panel)}
+.tabs{display:flex;gap:2px;padding:4px 8px 0;border-bottom:1px solid var(--line);align-items:center;flex-wrap:wrap}
+.tabs button{border-radius:6px 6px 0 0;color:var(--dim)}
+.tabs button[aria-selected="true"]{color:#fff;border-bottom:2px solid var(--blue);font-weight:600}
+.tabs .filters{margin-left:auto;display:flex;gap:2px}
+.tabs .filters button{font-size:12px;border-radius:6px;padding:2px 8px}
+.tabs .filters button[aria-pressed="true"]{background:var(--panel2);color:#fff}
+#panel{flex:1;overflow:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:4px 8px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{position:sticky;top:0;background:var(--panel);color:var(--dim);font-weight:600;font-size:12px;z-index:1}
+td:first-child,th:first-child,td.l,th.l{text-align:left}
+td.wrap{white-space:normal;text-align:left}
+tr.click{cursor:pointer}tr.click:hover td{background:var(--panel2)}
+tr.lot td{color:var(--dim);font-size:12px;border-bottom-style:dotted}
+.empty{padding:18px;color:var(--dim)}
+.tag{display:inline-block;min-width:58px;text-align:center;border-radius:4px;padding:0 6px;font-size:11.5px;font-weight:700}
+.t-buy{background:rgba(38,166,154,.2);color:var(--up)}.t-stop{background:rgba(239,83,80,.2);color:var(--down)}.t-tp{background:rgba(102,187,106,.22);color:#81c784}
+.t-call,.t-bug{background:rgba(171,71,188,.25);color:#d18be0}.t-warn{background:rgba(255,183,77,.2);color:var(--amber)}.t-signal{background:rgba(41,98,255,.22);color:#82a4ff}
+.t-skip,.t-order,.t-end,.t-exit{background:var(--panel2);color:var(--dim)}
+.t-window{background:rgba(255,255,255,.14);color:#fff}
+.legend .setting{display:table;max-width:760px;font-size:11.5px;line-height:1.35;color:#a3a6af;margin:2px 0 0;padding:2px 6px;border-radius:4px;background:rgba(19,23,34,.86)}
+.legend .setting b{font-size:11.5px;color:var(--text)}
+.over{color:var(--amber)}
+#eqchart{height:100%}
+@media (max-width:820px){.mid{flex-direction:column}aside{width:auto;border-left:0;border-top:1px solid var(--line);max-height:230px}#app{height:auto}.chartwrap{height:380px;flex:none}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="top">
+    <button class="ctl" id="first" title="Back to the first day (Home)" aria-label="First day">&#9198;</button>
+    <button class="ctl" id="back" title="One day back (Left arrow)" aria-label="One day back">&#9664;</button>
+    <button id="play" title="Play or pause (Space)">&#9654; Play</button>
+    <button class="ctl" id="fwd" title="One day forward (Right arrow)" aria-label="One day forward">&#9654;&#124;</button>
+    <button id="prevTrade" title="Previous day with a trade (P)">&#9194; Prev trade</button>
+    <button id="nextTrade" title="Next day with a trade (N)">Next trade &#9193;</button>
+    <button class="ctl" id="last" title="Last day (End)" aria-label="Last day">&#9197;</button>
+    <span class="sep"></span>
+    <select id="speed" aria-label="Replay speed"><option value="1">1 day / s</option><option value="3" selected>3 days / s</option><option value="10">10 days / s</option><option value="30">30 days / s</option><option value="120">120 days / s</option></select>
+    <select id="pauseOn" aria-label="Pause replay on"><option value="trades" selected>Pause on trades</option><option value="all">Pause on every event</option><option value="never">Never pause</option></select>
+    <label class="chk"><input type="checkbox" id="follow" checked> Jump to the market that trades</label>
+    <span class="sep"></span>
+    <span id="date"></span>
+  </div>
+  <div class="scrubrow"><span id="from"></span><input type="range" id="scrub" min="0" value="0" aria-label="Replay position"><span id="to"></span></div>
+  <div class="chips" id="chips" role="group" aria-label="Market on the chart"></div>
+  <div class="mid">
+    <div class="chartwrap"><div class="legend" id="legend"></div><div id="chart"></div><div class="toast" id="toast"></div></div>
+    <aside aria-label="Broker account">
+      <h3>ACCOUNT</h3>
+      <div class="big" id="equity"></div><div class="delta" id="delta"></div>
+      <div class="badge" id="badge"></div>
+      <div id="kv"></div>
+      <div class="meterlabel"><span>Initial margin in use</span><span id="imPct"></span></div><div class="meter"><div id="imBar"></div></div>
+      <div class="meterlabel"><span>Maintenance margin</span><span id="mmPct"></span></div><div class="meter"><div id="mmBar"></div></div>
+      <div id="kv2"></div>
+    </aside>
+  </div>
+  <div class="bottom">
+    <div class="tabs" role="tablist" id="tabs"></div>
+    <div id="panel"></div>
+  </div>
+</div>
+<script>
+const DATA = /*DATA*/null;
+(function(){
+if(typeof LightweightCharts==="undefined"){document.getElementById("app").textContent="The chart library could not be loaded (it comes from unpkg.com): check the internet connection and run the replay again.";return}
+const M=DATA.meta,N=DATA.dates.length,MK=DATA.markets,$=id=>document.getElementById(id);
+const TRADE=new Set(["buy","stop","tp","call","bug","exit"]);
+const evByDay=new Map();for(const e of DATA.events){if(!evByDay.has(e[0]))evByDay.set(e[0],[]);evByDay.get(e[0]).push(e)}
+const tradeDays=[...evByDay.keys()].filter(i=>evByDay.get(i).some(e=>TRADE.has(e[1]))).sort((a,b)=>a-b);
+let cur=0,sym=0,timer=null,tab="positions",jfilter="all",lastDrawn=null;
+{const firstFill=DATA.fills.length?DATA.fills[0][1]:0;sym=firstFill}
+
+const pct1=v=>v.toLocaleString("en-US",{maximumFractionDigits:1});
+const periodAt=i=>{let k=0;for(let n=0;n<M.periods.length;n++)if(M.periods[n].i<=i)k=n;return M.periods[k]};
+const money=(v,d=2)=>v==null?"–":(v<0?"−$":"$")+Math.abs(v).toLocaleString("en-US",{minimumFractionDigits:d,maximumFractionDigits:d});
+const signed=v=>(v>0?"+":"")+money(v);
+const px=(m,v)=>v==null?"–":v.toLocaleString("en-US",{minimumFractionDigits:MK[m].decimals,maximumFractionDigits:MK[m].decimals});
+const qty=v=>v.toLocaleString("en-US",{maximumFractionDigits:4});
+const mname=m=>MK[m].code?`${MK[m].code} · ${MK[m].name}`:MK[m].name;
+const sign=v=>v>0?"pos":v<0?"neg":"";
+function el(tag,attrs={},...kids){const n=document.createElement(tag);for(const[k,v]of Object.entries(attrs)){if(k==="text")n.textContent=v;else n.setAttribute(k,v)}for(const k of kids)n.append(k);return n}
+function upTo(arr,t){let lo=0,hi=arr.length-1,ans=-1;while(lo<=hi){const m=(lo+hi)>>1;if(arr[m]<=t){ans=m;lo=m+1}else hi=m-1}return ans}
+
+/* ---------------- chart ---------------- */
+const chartBox=$("chart");
+const chart=LightweightCharts.createChart(chartBox,{autoSize:true,localization:{locale:"en-GB"},layout:{background:{color:"#131722"},textColor:"#d1d4dc",fontSize:12},grid:{vertLines:{color:"#222631"},horzLines:{color:"#222631"}},
+  rightPriceScale:{borderColor:"#2a2e39",scaleMargins:{top:0.19,bottom:0.07}},timeScale:{borderColor:"#2a2e39",rightOffset:8,barSpacing:7},crosshair:{mode:LightweightCharts.CrosshairMode.Normal}});
+const candles=chart.addCandlestickSeries({upColor:"#26a69a",downColor:"#ef5350",borderVisible:false,wickUpColor:"#26a69a",wickDownColor:"#ef5350"});
+const ema=chart.addLineSeries({color:"#2962ff",lineWidth:1,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});
+const stopDots=chart.addLineSeries({color:"#ef5350",lineVisible:false,pointMarkersVisible:true,pointMarkersRadius:1.6,priceLineVisible:false,lastValueVisible:false,crosshairMarkerVisible:false});
+let priceLines=[],shownBar=-1,shownSym=-1;
+const bar=(m,j)=>({time:MK[m].t[j],open:MK[m].o[j],high:MK[m].h[j],low:MK[m].l[j],close:MK[m].c[j]});
+const emaPt=(m,j)=>MK[m].ema[j]==null?{time:MK[m].t[j]}:{time:MK[m].t[j],value:MK[m].ema[j]};
+const stopPt=(m,j)=>MK[m].stop[j]==null?{time:MK[m].t[j]}:{time:MK[m].t[j],value:MK[m].stop[j]};
+function drawChart(reset){
+  const m=sym,j=upTo(MK[m].t,DATA.dates[cur]);
+  candles.applyOptions({priceFormat:{type:"price",precision:MK[m].decimals,minMove:Math.pow(10,-MK[m].decimals)}});
+  if(reset||m!==shownSym||j<shownBar||j-shownBar>40){
+    const n=j+1,range=[...Array(Math.max(n,0)).keys()];
+    candles.setData(range.map(k=>bar(m,k)));ema.setData(range.map(k=>emaPt(m,k)));stopDots.setData(range.map(k=>stopPt(m,k)));
+    if(m!==shownSym||reset)chart.timeScale().setVisibleLogicalRange({from:Math.max(n-150,0),to:n+8});
+    else chart.timeScale().scrollToRealTime();
+  }else for(let k=shownBar+1;k<=j;k++){candles.update(bar(m,k));ema.update(emaPt(m,k));stopDots.update(stopPt(m,k))}
+  shownBar=j;shownSym=m;
+  const upto=DATA.dates[cur],style={buy:["belowBar","arrowUp","#26a69a","Buy "],stop:["aboveBar","arrowDown","#ef5350","Stop "],tp:["aboveBar","arrowDown","#81c784","TP "],call:["aboveBar","arrowDown","#ab47bc","Margin call "],
+    exit:["aboveBar","arrowDown","#787b86","Sell "],signal:["belowBar","circle","#ffb74d","Signal "],skip:["belowBar","circle","#787b86","Skipped"]};
+  candles.setMarkers(MK[m].markers.filter(x=>x[0]<=upto&&x[0]>=MK[m].t[0]).map(x=>{const s=style[x[1]];return{time:x[0],position:s[0],shape:s[1],color:s[2],text:x[1]==="signal"||x[1]==="skip"?"":s[3]+qty(x[2]),size:x[1]==="signal"||x[1]==="skip"?0.7:1}}));
+  priceLines.forEach(l=>candles.removePriceLine(l));priceLines=[];
+  const add=(price,color,title,style)=>priceLines.push(candles.createPriceLine({price,color,title,lineStyle:style,lineWidth:1,axisLabelVisible:true}));
+  const row=DATA.pos[cur].find(r=>r[0]===m);
+  if(row){add(row[2],"#2962ff",`Avg entry · ${qty(row[1])}`,0);
+    if(row[8]!=null)add(row[8],"#ef5350",`STOP sell ${qty(row[1])}`,2);
+    const tps=new Map();for(const l of row[10]){const k=l[2].toFixed(MK[m].decimals);tps.set(k,(tps.get(k)||0)+l[0])}
+    [...tps].sort((a,b)=>a[0]-b[0]).slice(0,6).forEach(([k,q])=>add(+k,"#81c784",`TP sell ${qty(q)}`,1))}
+  const pend=DATA.pend[cur].find(r=>r[0]===m);if(pend)add(pend[2],"#ffb74d",`BUY ${qty(pend[1])} queued for next open`,3);
+  legend(j)}
+function legend(j){const m=sym,box=$("legend");box.textContent="";if(j<0){box.append(el("b",{text:mname(m)}),el("span",{text:"  no price yet on this date"}));return}
+  box.append(el("b",{text:mname(m)+"  "}),el("span",{text:"1D"}),el("br"));
+  const add=(k,v)=>box.append(el("span",{},k+" ",el("em",{text:v})));
+  add("O",px(m,MK[m].o[j]));add("H",px(m,MK[m].h[j]));add("L",px(m,MK[m].l[j]));add("C",px(m,MK[m].c[j]));
+  const now=periodAt(cur);if(now.emaLabel&&MK[m].ema[j]!=null)add(now.emaLabel,px(m,MK[m].ema[j]));
+  if(MK[m].t[j]!==DATA.dates[cur])box.append(el("span",{text:`(last bar ${MK[m].t[j]}: market closed on this date)`}));
+  const share=now.shares?` \u00b7 ${MK[m].code||MK[m].name} share of the account ${pct1(now.shares[m]??0)}%`:"";
+  box.append(el("div",{class:"setting"},el("b",{text:now.title+": "}),now.line+share))}
+
+/* ---------------- account ---------------- */
+function account(){
+  const a=DATA.acct[cur],[bal,eq,open,realized,fees,imH,mmH,imP,avail,excess,dd,eqLow,needLow,warn]=a;
+  const prev=cur?DATA.acct[cur-1][1]:M.capital,d=eq-prev;
+  $("equity").textContent=money(eq);const dl=$("delta");dl.textContent=`${signed(d)} today (${prev>0?(d>=0?"+":"−")+Math.abs(100*d/prev).toFixed(2)+"%":"–"}) · since start ${signed(eq-M.capital)}`;dl.className="delta "+sign(d);
+  const today=evByDay.get(cur)||[],called=today.some(e=>e[1]==="call");
+  const badge=$("badge");const[bt,bc]=eq<=0?["ACCOUNT WIPED OUT","#ef5350"]:called?["MARGIN CALL TODAY","#d18be0"]:excess<0?["BELOW MAINTENANCE","#ef5350"]:warn?["INTRADAY MARGIN SHORTFALL","#ffb74d"]:["MARGIN OK","#26a69a"];badge.textContent=bt;badge.style.color=bc;
+  const kv=(box,rows)=>{box.textContent="";for(const[k,v,cls,tip]of rows){const r=el("div",{class:"kv"},el("span",{text:k}),el("b",{text:v,class:cls||""}));if(tip)r.title=tip;box.append(r)}};
+  kv($("kv"),[["Balance (cash)",money(bal),"","Starting money plus closed trades' profit, less fees. It can be negative while open profit is larger."],["Equity",money(eq),"","Balance plus the open profit or loss at the latest close"],["Open P&L",signed(open),sign(open)],["Realized P&L",signed(realized),sign(realized),"Closed trades, after both fees"],["Fees paid",money(fees)],
+    ["Initial margin: positions",money(imH)],["Initial margin: queued orders",money(imP),"","Reserved for the buy orders that fill at the next open"],["Maintenance margin",money(mmH)],["Free margin",money(avail),avail<0?"neg":"","Equity less all initial margin: what a new order can use"],["Excess liquidity",money(excess),excess<0?"neg":"","Equity less maintenance margin. Below zero the broker sells your positions"]]);
+  const pct=v=>eq>0?100*v/eq:0,ip=pct(imH+imP),mp=pct(mmH);
+  $("imPct").textContent=ip.toFixed(1)+"% of equity";$("mmPct").textContent=mp.toFixed(1)+"% of equity";
+  for(const[id,v]of[["imBar",ip],["mmBar",mp]]){const b=$(id);b.style.width=Math.min(v,100)+"%";b.style.background=v>=100?"#ef5350":v>=70?"#ffb74d":"#2962ff"}
+  kv($("kv2"),[["Drawdown from the peak",(dd<0?"−":"")+Math.abs(dd).toFixed(1)+"%",dd<0?"neg":""],["Equity at today's lows",money(eqLow),"","If every position had been at the day's low at once"],["Maintenance at the lows",money(needLow)]])}
+
+/* ---------------- bottom panel ---------------- */
+const TABS=[["positions","Positions"],["orders","Orders"],["history","History"],["journal","Journal"],["curve","Account chart"]];
+const JF=[["all","All"],["trades","Trades"],["signals","Signals and skips"],["margin","Margin"]].concat(M.mode==="walkforward"?[["settings","New settings"]]:[]);
+function head(cols){return el("thead",{},el("tr",{},...cols.map(c=>el("th",{text:c[0],class:c[1]||""}))))}
+function cell(text,cls){return el("td",{text,class:cls||""})}
+function pick(m){sym=m;render(true)}
+function ordersNow(){const out=[];for(const r of DATA.pos[cur]){const m=r[0];if(r[8]!=null)out.push([m,"Stop","Sell",r[1],r[8],"Working"]);for(const l of r[10])out.push([m,"Limit (take-profit)","Sell",l[0],l[2],"Working"])}for(const p of DATA.pend[cur])out.push([p[0],"Market","Buy",p[1],null,"Queued: fills at the next open"]);return out}
+function tabsBar(){const box=$("tabs");box.textContent="";const counts={positions:DATA.pos[cur].length,orders:ordersNow().length};
+  for(const[k,label]of TABS){const b=el("button",{role:"tab","aria-selected":String(k===tab),text:label+(k in counts?` (${counts[k]})`:"")});b.onclick=()=>{tab=k;panel(true);tabsBar()};box.append(b)}
+  if(tab==="journal"){const f=el("div",{class:"filters"});for(const[k,label]of JF){const b=el("button",{"aria-pressed":String(k===jfilter),text:label});b.onclick=()=>{jfilter=k;panel(true);tabsBar()};f.append(b)}box.append(f)}}
+let eqc=null,eqS=null,balS=null,mmS=null,eqShown=-1;
+function curve(force){const box=$("panel");
+  if(!eqc||force||!box.querySelector("#eqchart")){box.textContent="";const d=el("div",{id:"eqchart"});box.append(d);if(eqc)eqc.remove();
+    eqc=LightweightCharts.createChart(d,{autoSize:true,localization:{locale:"en-GB"},layout:{background:{color:"#1e222d"},textColor:"#d1d4dc"},grid:{vertLines:{color:"#262b38"},horzLines:{color:"#262b38"}},rightPriceScale:{borderColor:"#2a2e39"},timeScale:{borderColor:"#2a2e39",rightOffset:2}});
+    mmS=eqc.addAreaSeries({lineColor:"#ab47bc",topColor:"rgba(171,71,188,.35)",bottomColor:"rgba(171,71,188,.05)",lineWidth:1,title:"Maintenance margin",priceLineVisible:false});
+    balS=eqc.addLineSeries({color:"#ffb74d",lineWidth:1,title:"Balance",priceLineVisible:false});eqS=eqc.addLineSeries({color:"#2962ff",lineWidth:2,title:"Equity",priceLineVisible:false});eqShown=-1}
+  if(cur!==eqShown){const idx=[...Array(cur+1).keys()],pts=k=>idx.map(i=>({time:DATA.dates[i],value:DATA.acct[i][k]}));mmS.setData(pts(6));balS.setData(pts(0));eqS.setData(pts(1));eqc.timeScale().fitContent();eqShown=cur}}
+function panel(force){
+  if(tab==="curve"){curve(force);return}
+  const box=$("panel"),keep=force?0:box.scrollTop;box.textContent="";
+  const empty=t=>box.append(el("div",{class:"empty",text:t}));
+  const table=(cols,rows)=>{const t=el("table",{},head(cols));const b=el("tbody");b.append(...rows);t.append(b);box.append(t)};
+  if(tab==="positions"){if(!DATA.pos[cur].length){empty("No open positions after this day's close.");return}
+    const eq=DATA.acct[cur][1],rows=[],shares=periodAt(cur).shares;
+    for(const r of DATA.pos[cur]){const[m,q,avg,last,value,pnl,im,mm,stop,toStop,lots]=r;
+      const tr=el("tr",{class:"click",title:"Show on the chart"},cell(mname(m)),cell("Long","pos"),cell(qty(q)),cell(String(lots.length)),cell(px(m,avg)),cell(px(m,last)),cell(money(value,0)),cell(signed(pnl),sign(pnl)),cell(stop==null?"after the fill":px(m,stop)),cell(toStop==null?"–":`${money(toStop,0)}  (${eq>0?(100*toStop/eq).toFixed(1):"–"}%)`),cell(money(im)),cell(money(mm)));
+      if(shares){const used=eq>0?100*lots.reduce((a,l)=>a+l[0]*l[1],0)*MK[m].size*MK[m].initRate/eq:0,allowed=shares[m]??0;const c=cell(`${pct1(used)}% / ${pct1(allowed)}%`,used>allowed+0.05?"over":"");c.title="Initial margin of this position at the price paid, as a share of equity / the share this market may use";tr.append(c)}
+      tr.onclick=()=>pick(m);rows.push(tr);
+      if(m===sym)for(const l of lots)rows.push(el("tr",{class:"lot"},cell(`   unit filled ${l[3]}`),cell(""),cell(qty(l[0])),cell(""),cell(px(m,l[1])),cell(""),cell(""),cell(""),cell(""),cell(`take-profit ${px(m,l[2])}`),cell(""),cell(""),...(shares?[cell("")]:[])))}
+    table([["Symbol"],["Side"],["Qty"],["Units"],["Avg fill"],["Last"],["Value"],["Open P&L"],["Stop"],["Loss from here if stopped"],["Initial margin"],["Maintenance"]].concat(shares?[["Share used / allowed"]]:[]),rows);
+  }else if(tab==="orders"){const o=ordersNow();if(!o.length){empty("No working or queued orders.");return}
+    table([["Symbol"],["Type","l"],["Side","l"],["Qty"],["Price"],["Status","l"]],o.map(x=>{const tr=el("tr",{class:"click"},cell(mname(x[0])),cell(x[1],"l"),cell(x[2],"l "+(x[2]==="Buy"?"pos":"neg")),cell(qty(x[3])),cell(x[4]==null?"at the open":px(x[0],x[4])),cell(x[5],"l"));tr.onclick=()=>pick(x[0]);return tr}));
+  }else if(tab==="history"){const f=DATA.fills.filter(x=>x[0]<=cur);if(!f.length){empty("Nothing has been filled yet.");return}
+    table([["Date"],["Symbol","l"],["Side","l"],["Qty"],["Fill price"],["Order","l"],["Fee"],["Trade result"]],f.slice(-400).reverse().map(x=>{const tr=el("tr",{class:"click"},cell(DATA.dates[x[0]]),cell(mname(x[1]),"l"),cell(x[2],"l "+(x[2]==="Buy"?"pos":"neg")),cell(qty(x[3])),cell(px(x[1],x[4])),cell(x[5],"l"),cell(money(x[6])),cell(x[7]==null?"":signed(x[7]),sign(x[7]||0)));tr.onclick=()=>{go(x[0]);pick(x[1])};return tr}));
+  }else{const want=e=>jfilter==="all"||(jfilter==="trades"&&TRADE.has(e[1]))||(jfilter==="signals"&&(e[1]==="signal"||e[1]==="skip"))||(jfilter==="margin"&&(e[1]==="call"||e[1]==="warn"||e[1]==="bug"))||(jfilter==="settings"&&e[1]==="window");
+    const list=[];for(let k=DATA.events.length-1;k>=0&&list.length<500;k--){const e=DATA.events[k];if(e[0]<=cur&&want(e))list.push(e)}
+    if(!list.length){empty("Nothing yet.");return}
+    const names={buy:"FILL",stop:"STOP",tp:"PROFIT",call:"MARGIN",warn:"WARNING",signal:"SIGNAL",skip:"SKIPPED",order:"ORDER",bug:"BUG",end:"END",exit:"SELL",window:"SETTINGS"};
+    table([["Date"],["What","l"],["Symbol","l"],["Details","l"]],list.map(e=>{const tr=el("tr",{class:"click"},cell(DATA.dates[e[0]]),el("td",{class:"l"},el("span",{class:"tag t-"+e[1],text:names[e[1]]||e[1]})),cell(e[2]<0?"Account":mname(e[2]),"l"),cell(e[3],"wrap"));tr.onclick=()=>{go(e[0]);if(e[2]>=0)pick(e[2])};return tr}))}
+  box.scrollTop=keep}
+
+/* ---------------- chips, toast, render ---------------- */
+function chips(){const box=$("chips");box.textContent="";const held=new Set(DATA.pos[cur].map(r=>r[0])),queued=new Set(DATA.pend[cur].map(r=>r[0]));
+  MK.forEach((m,i)=>{const b=el("button",{"aria-pressed":String(i===sym),class:queued.has(i)?"queued":held.has(i)?"held":"",title:mname(i)+(held.has(i)?" (position open)":"")+(queued.has(i)?" (order queued)":"")},el("i"),m.code||m.name);b.onclick=()=>pick(i);box.append(b)})}
+let toastTimer=null;
+function toast(){const list=(evByDay.get(cur)||[]).filter(e=>e[1]!=="order"&&(e[1]!=="warn"||(evByDay.get(cur-1)||[]).every(p=>p[1]!=="warn"))),box=$("toast");clearTimeout(toastTimer);
+  if(!list.length){box.style.display="none";return}
+  const colors={window:"#ffffff",buy:"#26a69a",stop:"#ef5350",tp:"#81c784",call:"#ab47bc",bug:"#ab47bc",warn:"#ffb74d",signal:"#2962ff",skip:"#787b86",end:"#787b86",exit:"#787b86"};
+  const main=list.find(e=>e[1]==="window"&&e[0]>0)||list.find(e=>TRADE.has(e[1]))||list[0];box.style.borderLeftColor=colors[main[1]]||"#2962ff";box.textContent=(main[2]<0?"":mname(main[2])+": ")+main[3]+(list.length>1?`  (+${list.length-1} more in the Journal)`:"");box.style.display="block";
+  toastTimer=setTimeout(()=>box.style.display="none",timer?2600:9000)}
+function render(reset){$("date").textContent=new Date(DATA.dates[cur]+"T00:00:00Z").toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short",year:"numeric",timeZone:"UTC"});
+  $("scrub").value=cur;chips();drawChart(reset);account();tabsBar();panel(false)}
+function followEvent(){if(!$("follow").checked)return;const list=evByDay.get(cur)||[];const hit=list.find(e=>TRADE.has(e[1])&&e[2]>=0)||list.find(e=>(e[1]==="signal"||e[1]==="skip")&&e[2]>=0);if(hit&&hit[2]!==sym){sym=hit[2];return true}return false}
+function go(i,opts={}){const was=cur;cur=Math.max(0,Math.min(N-1,i));const switched=opts.follow?followEvent():false;render(switched||cur<was||cur-was>40);if(opts.toast!==false)toast()}
+function shouldPause(i){const mode=$("pauseOn").value;if(mode==="never")return false;const list=evByDay.get(i)||[];return mode==="all"?list.some(e=>e[1]!=="order"):list.some(e=>TRADE.has(e[1])||(e[1]==="window"&&e[0]>0))}
+function stopPlay(){if(timer){clearInterval(timer);timer=null}$("play").textContent="▶ Play"}
+function startPlay(){if(cur>=N-1)go(0,{toast:false});stopPlay();const speed=+$("speed").value,every=speed>30?50:1000/speed,steps=speed>30?Math.round(speed*every/1000):1;
+  timer=setInterval(()=>{let i=cur;for(let s=0;s<steps&&i<N-1;s++){i++;if(shouldPause(i))break}const pause=shouldPause(i)||i>=N-1;go(i,{follow:true});if(pause)stopPlay()},every);$("play").textContent="❚❚ Pause"}
+$("play").onclick=()=>timer?stopPlay():startPlay();
+$("fwd").onclick=()=>{stopPlay();go(cur+1,{follow:true})};
+$("back").onclick=()=>{stopPlay();go(cur-1,{follow:true})};
+$("first").onclick=()=>{stopPlay();go(0)};
+$("last").onclick=()=>{stopPlay();go(N-1)};
+$("nextTrade").onclick=()=>{stopPlay();const n=tradeDays.find(i=>i>cur);go(n===undefined?N-1:n,{follow:true})};
+$("prevTrade").onclick=()=>{stopPlay();const p=[...tradeDays].reverse().find(i=>i<cur);go(p===undefined?0:p,{follow:true})};
+$("speed").onchange=()=>{if(timer)startPlay()};
+$("scrub").max=N-1;$("scrub").oninput=e=>{stopPlay();go(+e.target.value,{toast:false})};
+$("from").textContent=M.start;$("to").textContent=M.end;
+document.addEventListener("keydown",e=>{if(e.target.tagName==="SELECT"||(e.target.tagName==="INPUT"&&e.target.type!=="range"))return;
+  const map={" ":"play","ArrowRight":"fwd","ArrowLeft":"back","n":"nextTrade","p":"prevTrade","Home":"first","End":"last"};const id=map[e.key];if(id){e.preventDefault();$(id).click()}});
+render(true);
+$("toast").textContent=`Replay ready: ${N.toLocaleString("en-US")} trading days from ${M.start}. Press Play, or "Next trade" to jump to the first fill.`;$("toast").style.display="block";toastTimer=setTimeout(()=>$("toast").style.display="none",12000);
+window.__replay={go,state:()=>({cur,sym,date:DATA.dates[cur],equity:DATA.acct[cur][1],positions:DATA.pos[cur].length,orders:ordersNow().length})};
+})();
+</script>
+</body>
+</html>

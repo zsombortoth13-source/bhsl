@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.venv/
+output_broker_sim/
+broker_sim_music.json
+.idea/
+.claude/
